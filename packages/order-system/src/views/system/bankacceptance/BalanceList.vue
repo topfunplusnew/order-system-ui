@@ -1,6 +1,6 @@
 <!--
-需求：票据余额表切换页面不清空搜索条件，日期查询参数使用 billDate。
-实际改动：使用 sessionStorage 恢复/保存查询条件，单日期控件和导出/列表请求均使用 billDate 参数。
+需求：票据余额表切换页面回来要保留搜索条件与分页，日期查询参数使用 billDate。
+实际改动：改为由 keep-alive 缓存页面状态（组件 name 与路由名一致 + 路由强制缓存），去掉 sessionStorage 保存/恢复查询条件的做法。
 -->
 <template>
 	<div class="app-container">
@@ -70,7 +70,8 @@ import { add, round, bignumber } from 'mathjs';
 import { createBalanceListQueryParams } from '@/views/system/bankacceptance/BalanceList.query';
 
 export default {
-	name: 'BankAcceptanceBalanceList',
+	// keep-alive 的 include 匹配组件 name，必须与路由名（菜单 path 首字母大写）保持一致
+	name: 'BalanceList',
 	components: { CheckTotal, Pagination },
 	data() {
 		return {
@@ -89,18 +90,7 @@ export default {
 		};
 	},
 	created() {
-		const savedQuery = sessionStorage.getItem('bank-acceptance-balance-query');
-		if (savedQuery) {
-			try {
-				this.queryParams = { ...createBalanceListQueryParams(), ...JSON.parse(savedQuery) };
-			} catch (error) {
-				sessionStorage.removeItem('bank-acceptance-balance-query');
-			}
-		}
 		this.getList();
-	},
-	beforeDestroy() {
-		sessionStorage.setItem('bank-acceptance-balance-query', JSON.stringify(this.queryParams));
 	},
 	methods: {
 		/** 构造 API 请求参数 */
@@ -130,7 +120,6 @@ export default {
 		resetQuery() {
 			this.$refs.queryForm?.resetFields();
 			this.queryParams = createBalanceListQueryParams();
-			sessionStorage.removeItem('bank-acceptance-balance-query');
 			this.handleQuery();
 		},
 		/** 导出 */

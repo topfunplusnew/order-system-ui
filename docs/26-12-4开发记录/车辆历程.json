@@ -1,0 +1,840 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "默认模块",
+    "description": "",
+    "version": "1.0.0"
+  },
+  "tags": [
+    {
+      "name": "报表管理"
+    },
+    {
+      "name": "车辆里程明细表"
+    }
+  ],
+  "paths": {
+    "/statistics/carMileageReport/list": {
+      "get": {
+        "summary": "查询车辆里程明细表",
+        "deprecated": false,
+        "description": "报表管理 / 车辆里程明细表分页查询接口（DOS-103）。\n\n### 业务与计算口径\n- **必填条件**：`carNo`（精确匹配公司车辆车牌）、`startDate`、`endDate` 均必选；前端日期控件选到日（`yyyy-MM-dd`，建议默认最早日期如 `2020-01-01` 至当天），后端校验 `startDate <= endDate` 并自动覆盖全天 `[startDate 00:00:00, endDate+1 00:00:00)`。\n- **筛选与排序**：统一按「用车时间 (`startTime`)」过滤并按 `startTime ASC, id ASC` 排序。\n- **脏数据过滤**：仅计入 `delFlag = 0`、`auditState = '已审核'`、`endTime / startMile / endMile` 均有值且非起止里程全为 0 的历史补录数据。\n- **数据库下沉计算与分页**：由 MySQL 8 `LAG()` 窗口函数与 `ROUND(..., 2)` 完成全部计算后再分页，翻页不断链；查询区间首行不回溯历史：\n  - `usedMiles`（用车里程数）= `ROUND(endMile - startMile, 2)`\n  - `compareLastReturnMile`（与上次还车里程对比）= 区间首行 `0.00`，第 2 行起 `ROUND(endMile - prevEndMile, 2)`\n  - `mileageChangeDiff`（里程变动差额）= `ROUND(compareLastReturnMile - usedMiles, 2)`（首行为 `-usedMiles`）\n- **展示规范**：页面只读不可编辑；时间返回 `yyyy-MM-dd HH:mm:ss`；异常数据（如换仪表盘归零）原样计算展示，不做高亮，不加合计行。\n- **权限说明**：由「报表管理 → 车辆里程明细表」菜单控制访问，无额外模块权限校验（防 403）。",
+        "operationId": "get__statistics_carMileageReport_list",
+        "tags": [
+          "报表管理",
+          "车辆里程明细表"
+        ],
+        "parameters": [
+          {
+            "name": "carNo",
+            "in": "query",
+            "description": "车牌号（必选，精确匹配，从公司车辆信息选择对象获取）。",
+            "required": true,
+            "example": "鲁N766CU",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "startDate",
+            "in": "query",
+            "description": "开始日期（必选，格式 yyyy-MM-dd，包含当天 00:00:00 起，按用车时间 startTime 过滤）。",
+            "required": true,
+            "example": "2026-10-01",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "endDate",
+            "in": "query",
+            "description": "结束日期（必选，格式 yyyy-MM-dd，包含当天至 23:59:59，不能早于 startDate，按用车时间 startTime 过滤）。",
+            "required": true,
+            "example": "2026-11-30",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageNum",
+            "in": "query",
+            "description": "页码（默认 1）。",
+            "required": false,
+            "example": 1,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "每页条数（默认 10，前端建议 20）。",
+            "required": false,
+            "example": 20,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "",
+            "example": "dev-mode-admin-token-2025",
+            "schema": {
+              "type": "string",
+              "default": "dev-mode-admin-token-2025"
+            }
+          },
+          {
+            "name": "OSR",
+            "in": "header",
+            "description": "",
+            "example": "{{OSR}}",
+            "schema": {
+              "type": "string",
+              "default": "{{OSR}}"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "TableDataInfo，rows 为车辆里程明细表行数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "description": "状态码（200成功）",
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "description": "提示信息",
+                      "type": "string"
+                    },
+                    "rows": {
+                      "description": "里程明细数据列表",
+                      "items": {
+                        "properties": {
+                          "applyDate": {
+                            "description": "申请时间（yyyy-MM-dd HH:mm:ss）",
+                            "type": "string"
+                          },
+                          "applyPurpose": {
+                            "description": "用车事由",
+                            "type": "string"
+                          },
+                          "applyUser": {
+                            "description": "申请人",
+                            "type": "string"
+                          },
+                          "auditState": {
+                            "description": "审核状态（固定已审核）",
+                            "type": "string"
+                          },
+                          "backStopPlace": {
+                            "description": "回程停靠位置",
+                            "type": "string"
+                          },
+                          "businessTripIds": {
+                            "description": "关联出差单ID（逗号分隔）",
+                            "type": "string"
+                          },
+                          "carNo": {
+                            "description": "车牌号",
+                            "type": "string"
+                          },
+                          "cashRefueling": {
+                            "description": "现金加油金额",
+                            "type": "number"
+                          },
+                          "cashRefuelingFrequency": {
+                            "description": "现金加油次数",
+                            "type": "integer"
+                          },
+                          "comments": {
+                            "description": "备注",
+                            "type": "string"
+                          },
+                          "compareLastReturnMile": {
+                            "description": "与上次还车里程对比（两位小数，区间首行 0.00）",
+                            "type": "number"
+                          },
+                          "department": {
+                            "description": "部门",
+                            "type": "string"
+                          },
+                          "dispatchPerson": {
+                            "description": "派车人",
+                            "type": "string"
+                          },
+                          "endCarState": {
+                            "description": "回来后车况",
+                            "type": "string"
+                          },
+                          "endMile": {
+                            "description": "回来后里程（两位小数）",
+                            "type": "number"
+                          },
+                          "endTime": {
+                            "description": "还车时间（yyyy-MM-dd HH:mm:ss）",
+                            "type": "string"
+                          },
+                          "fine": {
+                            "description": "违章罚款金额",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "车辆使用申请主键ID（供点击查看明细传参）",
+                            "type": "integer"
+                          },
+                          "isMaintenance": {
+                            "description": "行程中是否维修/保养（是/否）",
+                            "type": "string"
+                          },
+                          "isUseOilCard": {
+                            "description": "是否携带油卡（0否 1是）",
+                            "type": "integer"
+                          },
+                          "maintenanceMoney": {
+                            "description": "保养金额",
+                            "type": "string"
+                          },
+                          "mileageChangeDiff": {
+                            "description": "里程变动差额（两位小数，对比值 - 用车里程数）",
+                            "type": "number"
+                          },
+                          "oilCardBindings": {
+                            "description": "携带油卡明细列表",
+                            "items": {
+                              "properties": {
+                                "oilCardId": {
+                                  "type": "integer"
+                                },
+                                "oilCardNo": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "peers": {
+                            "description": "随同乘车人员",
+                            "type": "string"
+                          },
+                          "repairMoney": {
+                            "description": "维修金额",
+                            "type": "string"
+                          },
+                          "startCarState": {
+                            "description": "出车前车况",
+                            "type": "string"
+                          },
+                          "startMile": {
+                            "description": "出车前里程（两位小数）",
+                            "type": "number"
+                          },
+                          "startTime": {
+                            "description": "用车时间（yyyy-MM-dd HH:mm:ss）",
+                            "type": "string"
+                          },
+                          "usedMiles": {
+                            "description": "用车里程数（两位小数，回来后里程 - 出车前里程）",
+                            "type": "number"
+                          },
+                          "violationsCount": {
+                            "description": "行程中违法次数",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "total": {
+                      "description": "符合条件的总条数",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "example": {
+                  "total": 2,
+                  "rows": [
+                    {
+                      "id": 1001,
+                      "carNo": "鲁N766CU",
+                      "applyUser": "王建金",
+                      "startTime": "2026-10-07 10:00:00",
+                      "startMile": 7.7,
+                      "endTime": "2026-10-13 08:24:00",
+                      "endMile": 503.5,
+                      "usedMiles": 495.8,
+                      "compareLastReturnMile": 0,
+                      "mileageChangeDiff": -495.8,
+                      "applyDate": "2026-10-07 10:00:00",
+                      "businessTripIds": null,
+                      "department": "超晶集团",
+                      "isUseOilCard": 1,
+                      "oilCardBindings": [
+                        {
+                          "oilCardId": 1,
+                          "oilCardNo": "中石化副卡（1000113700026658359）-山东鹏展"
+                        }
+                      ],
+                      "peers": "0",
+                      "applyPurpose": "去4S店提车与上牌",
+                      "startCarState": "完好",
+                      "endCarState": "完好",
+                      "backStopPlace": "靠近东建花园南门辅路车位",
+                      "violationsCount": "0",
+                      "fine": "0",
+                      "isMaintenance": "否",
+                      "repairMoney": null,
+                      "maintenanceMoney": null,
+                      "auditState": "已审核",
+                      "cashRefuelingFrequency": 0,
+                      "cashRefueling": null,
+                      "dispatchPerson": "王建金",
+                      "comments": ""
+                    },
+                    {
+                      "id": 1002,
+                      "carNo": "鲁N766CU",
+                      "applyUser": "邹立林",
+                      "startTime": "2026-10-16 08:00:00",
+                      "startMile": 503.5,
+                      "endTime": "2026-10-17 18:00:00",
+                      "endMile": 1552.8,
+                      "usedMiles": 1049.3,
+                      "compareLastReturnMile": 1049.3,
+                      "mileageChangeDiff": 0,
+                      "applyDate": "2026-10-16 08:00:00",
+                      "businessTripIds": null,
+                      "department": "超晶集团",
+                      "isUseOilCard": 1,
+                      "oilCardBindings": [
+                        {
+                          "oilCardId": 1,
+                          "oilCardNo": "中石化副卡（1000113700026658359）-山东鹏展"
+                        }
+                      ],
+                      "peers": "周成飞 孙总 刘振龙",
+                      "applyPurpose": "去烟台出差",
+                      "startCarState": "良好",
+                      "endCarState": "良好",
+                      "backStopPlace": "公司大楼门前车位",
+                      "violationsCount": "0",
+                      "fine": "0",
+                      "isMaintenance": "否",
+                      "repairMoney": null,
+                      "maintenanceMoney": null,
+                      "auditState": "已审核",
+                      "cashRefuelingFrequency": 1,
+                      "cashRefueling": 79,
+                      "dispatchPerson": "王建金",
+                      "comments": ""
+                    }
+                  ],
+                  "code": 200,
+                  "msg": "查询成功"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/statistics/carMileageReport/export": {
+      "post": {
+        "summary": "导出车辆里程明细表",
+        "deprecated": false,
+        "description": "报表管理 / 车辆里程明细表 Excel 导出接口（DOS-103）。\n\n- 前端可使用通用 `this.download('statistics/carMileageReport/export', { carNo, startDate, endDate }, '车辆里程明细表.xlsx')`（POST form-urlencoded 或 query 参数均可绑定）。\n- 导出条件与列表查询完全一致：`carNo`、`startDate`、`endDate` 均必选，按当前筛选条件**全量导出**（不受分页参数影响）。\n- 导出工作表名固定为 `车辆里程明细表`，严格按 Sheet 2 顺序包含 29 列：车牌号、申请人、用车时间、出车前里程、还车时间、回来后里程、用车里程数、与上次还车里程对比、里程变动差额、申请时间、关联出差单ID、部门、是否携带油卡、携带油卡、随同乘车人员、用车事由、出车前车况、回来后车况、回程停靠位置、行程中违法次数、违章罚款金额、行程中是否维修/保养、维修金额、保养金额、审核状态、现金加油次数、现金加油、派车人、备注。\n- 日期列格式 `yyyy-MM-dd`，里程及差额统一保留 2 位小数，无合计行；本报表不加入每日一键导出任务。",
+        "operationId": "post__statistics_carMileageReport_export",
+        "tags": [
+          "报表管理",
+          "车辆里程明细表"
+        ],
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "",
+            "example": "dev-mode-admin-token-2025",
+            "schema": {
+              "type": "string",
+              "default": "dev-mode-admin-token-2025"
+            }
+          },
+          {
+            "name": "OSR",
+            "in": "header",
+            "description": "",
+            "example": "{{OSR}}",
+            "schema": {
+              "type": "string",
+              "default": "{{OSR}}"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "carNo": {
+                    "description": "车牌号（必选，精确匹配）。",
+                    "example": "鲁N766CU",
+                    "type": "string"
+                  },
+                  "startDate": {
+                    "description": "开始日期（必选，格式 yyyy-MM-dd，包含当天）。",
+                    "example": "2026-10-01",
+                    "type": "string"
+                  },
+                  "endDate": {
+                    "description": "结束日期（必选，格式 yyyy-MM-dd，包含当天，不能早于 startDate）。",
+                    "example": "2026-11-30",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "carNo",
+                  "startDate",
+                  "endDate"
+                ]
+              },
+              "example": {
+                "carNo": "鲁N766CU",
+                "startDate": "2026-10-01",
+                "endDate": "2026-11-30"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Excel (.xlsx) 二进制文件流，共 29 列，无合计行。",
+            "content": {
+              "application/octet-stream": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/statistics/carMileageReport/vehicles": {
+      "get": {
+        "summary": "查询车辆里程明细表可选车牌列表",
+        "deprecated": false,
+        "description": "报表管理 / 车辆里程明细表配套接口：查询公司车辆信息列表（DOS-103）。\n\n- 供页面「车牌号」选择对象搜索弹窗（`<SearchOption>`）直接调用，返回字段结构与 `/system/vehicles/list` 完全一致。\n- 与原 `/system/vehicles/list` 的区别：不校验 `system:vehicles:list` 基础资料权限，避免仅拥有「报表管理」权限的角色选车时触发 403。",
+        "operationId": "get__statistics_carMileageReport_vehicles",
+        "tags": [
+          "报表管理",
+          "车辆里程明细表"
+        ],
+        "parameters": [
+          {
+            "name": "licensePlate",
+            "in": "query",
+            "description": "车牌号（可选，模糊匹配）。",
+            "required": false,
+            "example": "鲁N766CU",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "车辆型号（可选，模糊匹配）。",
+            "required": false,
+            "example": "丰田",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageNum",
+            "in": "query",
+            "description": "页码（默认 1）。",
+            "required": false,
+            "example": 1,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "每页条数（默认 10）。",
+            "required": false,
+            "example": 20,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "",
+            "example": "dev-mode-admin-token-2025",
+            "schema": {
+              "type": "string",
+              "default": "dev-mode-admin-token-2025"
+            }
+          },
+          {
+            "name": "OSR",
+            "in": "header",
+            "description": "",
+            "example": "{{OSR}}",
+            "schema": {
+              "type": "string",
+              "default": "{{OSR}}"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "TableDataInfo，rows 为公司车辆信息列表（Vehicles）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "rows": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "description": "车辆ID",
+                            "type": "integer"
+                          },
+                          "insuranceCost": {
+                            "description": "保险金额",
+                            "type": "number"
+                          },
+                          "licensePlate": {
+                            "description": "车牌号（唯一）",
+                            "type": "string"
+                          },
+                          "maintenanceCost": {
+                            "description": "保养金额",
+                            "type": "number"
+                          },
+                          "maintenanceDate": {
+                            "description": "保养日期（yyyy-MM-dd）",
+                            "type": "string"
+                          },
+                          "mileage": {
+                            "description": "行驶里程",
+                            "type": "number"
+                          },
+                          "model": {
+                            "description": "车辆型号",
+                            "type": "string"
+                          },
+                          "notes": {
+                            "description": "备注",
+                            "type": "string"
+                          },
+                          "purchaseDate": {
+                            "description": "购买时间（yyyy-MM-dd）",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "example": {
+                  "total": 1,
+                  "rows": [
+                    {
+                      "id": 21,
+                      "model": "丰田塞纳",
+                      "licensePlate": "鲁N766CU",
+                      "purchaseDate": "2026-10-05",
+                      "mileage": 7.7,
+                      "maintenanceCost": 0,
+                      "maintenanceDate": "2026-10-05",
+                      "insuranceCost": 5640.93,
+                      "notes": "山东鹏展玻璃有限公司购入新车一辆"
+                    }
+                  ],
+                  "code": 200,
+                  "msg": "查询成功"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/statistics/carMileageReport/detail/{id}": {
+      "get": {
+        "summary": "查询车辆里程明细表单笔用车详情",
+        "deprecated": false,
+        "description": "报表管理 / 车辆里程明细表配套接口：查询单笔车辆使用申请只读详情（DOS-103）。\n\n- 供列表行点击「查看明细」按钮时弹出只读详情弹窗使用，返回完整 `CarApply` 详情（含车辆使用申请基础信息、携带油卡列表 `oilCardBindings`、补充信息、油卡消费记录 `oilCardConsumes`、关联出差单ID `bTripIds` 及附件列表 `attachmentList`）。\n- 与原 `/system/carApply/{id}` 的区别：不校验 `system:carapply:query` 模块权限，避免仅拥有「报表管理」权限的角色查看明细时触发 403。\n- 前端联调提示：现有只读组件 `NeedToShow/CAR_APPLY.vue` 缺少携带油卡列表、现金加油金额、审核状态、关联出差单ID及附件查看，前端可基于本接口补齐只读弹窗展示。",
+        "operationId": "get__statistics_carMileageReport_detail_id",
+        "tags": [
+          "报表管理",
+          "车辆里程明细表"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "车辆使用申请主键ID（取自列表行 id 字段）。",
+            "required": true,
+            "example": 1001,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "",
+            "example": "dev-mode-admin-token-2025",
+            "schema": {
+              "type": "string",
+              "default": "dev-mode-admin-token-2025"
+            }
+          },
+          {
+            "name": "OSR",
+            "in": "header",
+            "description": "",
+            "example": "{{OSR}}",
+            "schema": {
+              "type": "string",
+              "default": "{{OSR}}"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AjaxResult，data 为 CarApply 完整详情（含申请、补充信息、油卡、出差单与附件）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "properties": {
+                        "applyDate": {
+                          "type": "string"
+                        },
+                        "applyPurpose": {
+                          "type": "string"
+                        },
+                        "applyUser": {
+                          "type": "string"
+                        },
+                        "attachmentList": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "auditState": {
+                          "type": "string"
+                        },
+                        "bTripIds": {
+                          "items": {
+                            "type": "integer"
+                          },
+                          "type": "array"
+                        },
+                        "backStopPlace": {
+                          "type": "string"
+                        },
+                        "carNo": {
+                          "type": "string"
+                        },
+                        "cashRefueling": {
+                          "type": "number"
+                        },
+                        "cashRefuelingFrequency": {
+                          "type": "integer"
+                        },
+                        "comments": {
+                          "type": "string"
+                        },
+                        "department": {
+                          "type": "string"
+                        },
+                        "dispatchPerson": {
+                          "type": "string"
+                        },
+                        "endCarState": {
+                          "type": "string"
+                        },
+                        "endMile": {
+                          "type": "string"
+                        },
+                        "endTime": {
+                          "type": "string"
+                        },
+                        "fine": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "isMaintenance": {
+                          "type": "string"
+                        },
+                        "isUseOilCard": {
+                          "type": "integer"
+                        },
+                        "maintenanceMoney": {
+                          "type": "string"
+                        },
+                        "miles": {
+                          "type": "string"
+                        },
+                        "oilCardBindings": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "oilCardConsumes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "peers": {
+                          "type": "string"
+                        },
+                        "repairMoney": {
+                          "type": "string"
+                        },
+                        "startCarState": {
+                          "type": "string"
+                        },
+                        "startMile": {
+                          "type": "string"
+                        },
+                        "startTime": {
+                          "type": "string"
+                        },
+                        "violationsCount": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "example": {
+                  "msg": "操作成功",
+                  "code": 200,
+                  "data": {
+                    "id": 1001,
+                    "bTripIds": [
+                      305,
+                      306
+                    ],
+                    "applyDate": "2026-10-07 10:00:00",
+                    "applyUser": "王建金",
+                    "department": "超晶集团",
+                    "carNo": "鲁N766CU",
+                    "isUseOilCard": 1,
+                    "oilCardBindings": [
+                      {
+                        "oilCardId": 1,
+                        "oilCardNo": "中石化副卡（1000113700026658359）-山东鹏展"
+                      }
+                    ],
+                    "peers": "0",
+                    "startTime": "2026-10-07 10:00:00",
+                    "endTime": "2026-10-13 08:24:00",
+                    "applyPurpose": "去4S店提车与上牌",
+                    "startMile": "7.70",
+                    "startCarState": "完好",
+                    "endMile": "503.50",
+                    "endCarState": "完好",
+                    "miles": "495.80",
+                    "backStopPlace": "靠近东建花园南门辅路车位",
+                    "violationsCount": "0",
+                    "fine": "0",
+                    "isMaintenance": "否",
+                    "repairMoney": null,
+                    "maintenanceMoney": null,
+                    "auditState": "已审核",
+                    "cashRefuelingFrequency": 0,
+                    "cashRefueling": null,
+                    "dispatchPerson": "王建金",
+                    "comments": "",
+                    "attachmentList": [],
+                    "oilCardConsumes": []
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {},
+    "responses": {},
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "servers": [],
+  "security": [
+    {
+      "bearer": []
+    }
+  ]
+}

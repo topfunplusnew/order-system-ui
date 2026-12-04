@@ -4,6 +4,7 @@ import { getRouters } from '@/api/menu';
 import Layout from '@/layout/index';
 import ParentView from '@/components/ParentView';
 import InnerLink from '@/layout/components/InnerLink';
+import { applyForceKeepAlive } from '@/router/keepAliveRoutes';
 
 const permission = {
 	state: {
@@ -135,6 +136,9 @@ function filterAsyncRouter(asyncRouterMap, lastRouter = false, type = false) {
 		if (route.name) {
 			existingNames.add(route.name);
 		}
+
+		// 白名单页面强制开启 keep-alive 缓存（即使菜单配置成「不缓存」）
+		applyForceKeepAlive(route);
 
 		if (type && route.children) {
 			route.children = filterChildren(route.children);
