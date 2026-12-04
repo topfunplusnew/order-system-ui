@@ -1,3 +1,4 @@
+<!-- 需求：补充信息中“用车里程数”随“回来后里程”输入实时计算；改动：输入过滤后立即计算差值，失焦不再是计算触发条件，输入无效或清空时清除旧结果。 -->
 <template>
 	<div class="app-container">
 		<el-form id="top-search-form-item" v-show="showSearch" ref="queryForm" :model="queryParams" size="mini" :inline="true" label-width="150px">
@@ -257,7 +258,7 @@
 							<el-input v-model="supplementForm.startMile" disabled placeholder="出车前里程（不可修改）" />
 						</el-form-item>
 						<el-form-item label="回来后里程" prop="endMile">
-							<el-input v-model="supplementForm.endMile" placeholder="请输入回来后里程" @input="handleEndMileInput" @blur="calculateMiles" />
+							<el-input v-model="supplementForm.endMile" placeholder="请输入回来后里程" @input="handleEndMileInput" />
 						</el-form-item>
 						<el-form-item label="用车里程数" prop="miles">
 							<el-input v-model="supplementForm.miles" disabled placeholder="自动计算（回来后里程 - 出车前里程）" />
@@ -1024,6 +1025,7 @@ export default {
 		// 回来后里程输入处理
 		handleEndMileInput(value) {
 			this.handleNumberInput(value, 'endMile', 'supplementForm');
+			this.calculateMiles();
 		},
 		// 计算用车里程数（回来后里程 - 出车前里程）
 		calculateMiles() {
@@ -1035,6 +1037,8 @@ export default {
 				const end = math.bignumber(endMile || 0);
 				const result = math.subtract(end, start);
 				this.supplementForm.miles = String(math.format(result, { precision: 2, notation: 'fixed' }));
+			} else {
+				this.supplementForm.miles = '';
 			}
 		},
 		// 油卡绑定相关方法
